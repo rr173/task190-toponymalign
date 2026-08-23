@@ -9,13 +9,13 @@ import (
 
 // importEntryReq 导入条目请求体。
 type importEntryReq struct {
-	RawName     string               `json:"raw_name"`
-	MapSource   string               `json:"map_source"`
-	GridCell    string               `json:"grid_cell"`
-	EraLabel    string               `json:"era_label"`
-	Transcripts []string             `json:"transcripts"`
+	RawName     string                     `json:"raw_name"`
+	MapSource   string                     `json:"map_source"`
+	GridCell    string                     `json:"grid_cell"`
+	EraLabel    string                     `json:"era_label"`
+	Transcripts []string                   `json:"transcripts"`
 	AdminLevels []mapentry.AdminLevelInput `json:"admin_levels"`
-	Clues       []mapentry.ClueInput `json:"clues"`
+	Clues       []mapentry.ClueInput       `json:"clues"`
 }
 
 // handleImportEntry POST /api/map-entries
@@ -40,10 +40,14 @@ func (s *Server) handleImportEntry(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	status := http.StatusCreated
+	response := map[string]any{"entry": e, "duplicate": exists}
 	if exists {
 		status = http.StatusOK
+		if detail, detailErr := s.app.Entries.GetDetail(e.ID); detailErr == nil {
+			response["detail"] = detail
+		}
 	}
-	writeJSON(w, status, map[string]any{"entry": e, "duplicate": exists})
+	writeJSON(w, status, response)
 }
 
 // handleListEntries GET /api/map-entries?status=&limit=

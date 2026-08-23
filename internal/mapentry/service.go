@@ -49,10 +49,12 @@ func (s *Service) ImportEntry(rawName, mapSource, gridCell, eraLabel string) (*m
 		return nil, false, err
 	}
 	if exists {
-		// 幂等：返回已有条目
-		rows, err := s.entries.ListEntries("", 1)
-		_ = rows
-		return e, true, err
+		// 幂等：返回数据库中已存在的条目，而不是本次构造的临时对象。
+		stored, err := s.entries.GetEntryByFingerprint(fp)
+		if err != nil {
+			return nil, true, err
+		}
+		return stored, true, nil
 	}
 	return e, false, nil
 }

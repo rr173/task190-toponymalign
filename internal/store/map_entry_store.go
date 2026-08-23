@@ -75,6 +75,23 @@ func (m *MapEntryStore) GetEntry(id string) (*model.MapEntry, error) {
 	return &e, nil
 }
 
+// GetEntryByFingerprint 按幂等指纹读取已存在条目。
+func (m *MapEntryStore) GetEntryByFingerprint(fingerprint string) (*model.MapEntry, error) {
+	var e model.MapEntry
+	err := m.db.QueryRow(
+		`SELECT id, fingerprint, raw_name, map_source, grid_cell, era_label, status, ambiguity_note, created_at, updated_at
+		 FROM map_entries WHERE fingerprint=?`, fingerprint,
+	).Scan(&e.ID, &e.Fingerprint, &e.RawName, &e.MapSource, &e.GridCell, &e.EraLabel,
+		&e.Status, &e.AmbiguityNote, &e.CreatedAt, &e.UpdatedAt)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, model.NotFoundf("指纹 %s 对应的地图条目不存在", fingerprint)
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &e, nil
+}
+
 // ListEntries 按状态过滤列出条目，status 为空表示全部。
 func (m *MapEntryStore) ListEntries(status string, limit int) ([]model.MapEntry, error) {
 	q := `SELECT id, fingerprint, raw_name, map_source, grid_cell, era_label, status, ambiguity_note, created_at, updated_at
