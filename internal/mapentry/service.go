@@ -112,16 +112,16 @@ type ImportInput struct {
 
 // AdminLevelInput 层级证据入参。
 type AdminLevelInput struct {
-	Level    int
-	UnitName string
-	UnitKind string
-	EraLabel string
+	Level    int    `json:"level"`
+	UnitName string `json:"unit_name"`
+	UnitKind string `json:"unit_kind"`
+	EraLabel string `json:"era_label"`
 }
 
 // ClueInput 邻接线索入参。
 type ClueInput struct {
-	Neighbor  string
-	Direction string
+	Neighbor  string `json:"neighbor"`
+	Direction string `json:"direction"`
 }
 
 // AddTranscript 追加转写；转写非空时条目进入待匹配。
