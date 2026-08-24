@@ -45,13 +45,16 @@ func (s *Service) CreateDraft(title, directoryEra string) (*model.MapIndex, erro
 }
 
 // SnapshotFromAccepted 把当前全部已接受候选冻结为索引快照条目。
-// 返回写入的条目数。
+// 返回写入的条目数。已发布索引处于冻结状态，禁止改写其快照。
 func (s *Service) SnapshotFromAccepted(indexID string) (int, error) {
 	idx, err := s.indexes.GetIndex(indexID)
 	if err != nil {
 		return 0, err
 	}
-	if idx.Status != model.IndexDraft && idx.Status != model.IndexRevising && idx.Status != model.IndexPublished {
+	if idx.Status == model.IndexPublished {
+		return 0, model.Publishedf("索引 %s 已发布，快照冻结不可改写", indexID)
+	}
+	if idx.Status != model.IndexDraft && idx.Status != model.IndexRevising {
 		return 0, model.Conflictf("索引 %s 当前状态 %s 不允许生成快照", indexID, idx.Status)
 	}
 	entries, err := s.entries.ListEntries("", 500)
@@ -91,16 +94,17 @@ func (s *Service) SnapshotFromAccepted(indexID string) (int, error) {
 }
 
 // Publish 发布索引：状态 草案/待发布 → 已发布。
+// 已发布索引处于冻结状态，重复发布将被明确拒绝，且不会改写原发布时间。
 func (s *Service) Publish(indexID string) (*model.MapIndex, error) {
 	idx, err := s.indexes.GetIndex(indexID)
 	if err != nil {
 		return nil, err
 	}
 	if idx.Status == model.IndexPublished {
-		return nil, nil
+		return nil, model.Publishedf("索引 %s 已发布，重复发布被拒绝", indexID)
 	}
 	switch idx.Status {
-	case model.IndexDraft, model.IndexPending, model.IndexPublished:
+	case model.IndexDraft, model.IndexPending:
 	default:
 		return nil, model.Conflictf("索引 %s 当前状态 %s 不可发布", indexID, idx.Status)
 	}

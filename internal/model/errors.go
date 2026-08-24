@@ -39,6 +39,11 @@ func Forbiddenf(format string, args ...any) error {
 	return wrapErr(ErrForbidden, format, args...)
 }
 
+// Publishedf 构造带上下文的 ErrPublished。
+func Publishedf(format string, args ...any) error {
+	return wrapErr(ErrPublished, format, args...)
+}
+
 func wrapErr(base error, format string, args ...any) error {
 	if len(args) == 0 {
 		return base

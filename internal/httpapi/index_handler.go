@@ -49,9 +49,21 @@ func (s *Server) handleGetIndex(w http.ResponseWriter, r *http.Request) {
 // handlePublishIndex POST /api/indexes/{id}/publish
 func (s *Server) handlePublishIndex(w http.ResponseWriter, r *http.Request) {
 	id := idParam(r, "id")
-	// 发布前先冻结当前已接受候选为快照
-	_, _ = s.app.Index.SnapshotFromAccepted(id)
-	idx, err := s.app.Index.Publish(id)
+	// 发布前先冻结当前已接受候选为快照；已发布索引禁止重复发布，快照亦冻结。
+	idx, _, err := s.app.Index.Get(id)
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	if idx.Status == model.IndexPublished {
+		writeErr(w, model.Publishedf("索引 %s 已发布，重复发布被拒绝", id))
+		return
+	}
+	if _, err := s.app.Index.SnapshotFromAccepted(id); err != nil {
+		writeErr(w, err)
+		return
+	}
+	idx, err = s.app.Index.Publish(id)
 	if err != nil {
 		writeErr(w, err)
 		return

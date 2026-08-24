@@ -93,9 +93,19 @@ func (s *IndexStore) NextVersion() (int, error) {
 }
 
 // SetIndexStatus 更新索引状态。
+//
+// published_at 受冻结保护：仅在首次发布（旧值为空）写入；若旧值已存在，
+// 即使传入新时间戳也不会改写，以保证索引一经发布其发布时间不可变。
 func (s *IndexStore) SetIndexStatus(id, status, publishedAt string) error {
 	_, err := s.db.Exec(
-		`UPDATE map_indexes SET status=?, published_at=COALESCE(NULLIF(?, ''), published_at) WHERE id=?`, status, publishedAt, id)
+		`UPDATE map_indexes
+		   SET status=?,
+		       published_at=CASE
+		         WHEN ?='' THEN published_at            -- 不传时间则保留（如替代/修订）
+		         WHEN published_at='' THEN ?            -- 首次发布：写入
+		         ELSE published_at                      -- 已发布：冻结，不改写
+		       END
+		 WHERE id=?`, status, publishedAt, publishedAt, id)
 	return err
 }
 
