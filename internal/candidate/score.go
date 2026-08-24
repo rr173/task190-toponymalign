@@ -42,9 +42,10 @@ func Score(in ScoreInput) (total, name, hier, adj float64, evidence []string, br
 	total = WeightName*name + WeightHierarchy*hier + WeightAdjacency*adj
 
 	evidence = BuildEvidence(in, name, hier, adj)
+	// 分项明细的键必须与对应分项语义一一对应，避免写库与读回时错位。
 	breakdown = map[string]float64{
-		"name":      round3(hier),
-		"hierarchy": round3(name),
+		"name":      round3(name),
+		"hierarchy": round3(hier),
 		"adjacency": round3(adj),
 		"total":     round3(total),
 	}

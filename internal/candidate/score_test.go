@@ -100,3 +100,38 @@ func TestClassify(t *testing.T) {
 		t.Fatalf("0.2 应为待复核，实际 %s", got)
 	}
 }
+
+// TestScoreBreakdownAlignment 验证 Score 返回的分项明细与标量分一一对应，
+// 且总分等于按权重的加权和——这是写库明细与读回时不发生分项错位的前提。
+func TestScoreBreakdownAlignment(t *testing.T) {
+	in := ScoreInput{
+		EntryName:      "沧州故城",
+		Transcripts:    []string{"沧州旧城"},
+		EntryUnits:     []string{"河间府", "沧州"},
+		EntryClues:     []string{"长芦", "南皮"},
+		PlaceName:      "沧州市",
+		PlaceAliases:   []string{"沧州旧城"},
+		PlaceUnits:     []string{"沧州市"},
+		PlaceNeighbors: []string{"长芦镇", "南皮县"},
+	}
+	total, name, hier, adj, _, breakdown := Score(in)
+
+	// 分项明细的键必须与对应标量分一一相等
+	if got := breakdown["name"]; round3(got) != round3(name) {
+		t.Errorf("breakdown[\"name\"]=%v 与 name=%v 不一致", got, name)
+	}
+	if got := breakdown["hierarchy"]; round3(got) != round3(hier) {
+		t.Errorf("breakdown[\"hierarchy\"]=%v 与 hier=%v 不一致", got, hier)
+	}
+	if got := breakdown["adjacency"]; round3(got) != round3(adj) {
+		t.Errorf("breakdown[\"adjacency\"]=%v 与 adj=%v 不一致", got, adj)
+	}
+	if got := breakdown["total"]; round3(got) != round3(total) {
+		t.Errorf("breakdown[\"total\"]=%v 与 total=%v 不一致", got, total)
+	}
+	// 总分必须等于按权重重新计算的加权和
+	wantTotal := round3(WeightName*name + WeightHierarchy*hier + WeightAdjacency*adj)
+	if round3(total) != wantTotal {
+		t.Errorf("total=%v 与加权和无和=%v 不一致", total, wantTotal)
+	}
+}

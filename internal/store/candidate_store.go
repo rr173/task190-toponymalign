@@ -36,10 +36,11 @@ func (c *CandidateStore) InsertCandidate(cd *model.AlignmentCandidate) error {
 func (c *CandidateStore) GetCandidate(id string) (*model.AlignmentCandidate, error) {
 	var cd model.AlignmentCandidate
 	var ev, sb string
+	// Scan 顺序必须与 SELECT 列顺序一致：name_score → NameScore，hierarchy_score → HierarchyScore。
 	err := c.db.QueryRow(
 		`SELECT id, entry_id, place_id, status, name_score, hierarchy_score, adjacency_score, total_score, evidence, score_breakdown, created_at, reviewed_at
 		 FROM align_candidates WHERE id=?`, id,
-	).Scan(&cd.ID, &cd.EntryID, &cd.PlaceID, &cd.Status, &cd.HierarchyScore, &cd.NameScore,
+	).Scan(&cd.ID, &cd.EntryID, &cd.PlaceID, &cd.Status, &cd.NameScore, &cd.HierarchyScore,
 		&cd.AdjacencyScore, &cd.TotalScore, &ev, &sb, &cd.CreatedAt, &cd.ReviewedAt)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, model.NotFoundf("候选 %s 不存在", id)
@@ -94,8 +95,9 @@ func (c *CandidateStore) scanRows(rows *sql.Rows) ([]model.AlignmentCandidate, e
 	for rows.Next() {
 		var cd model.AlignmentCandidate
 		var ev, sb string
-		if err := rows.Scan(&cd.ID, &cd.EntryID, &cd.PlaceID, &cd.Status, &cd.HierarchyScore,
-			&cd.NameScore, &cd.AdjacencyScore, &cd.TotalScore, &ev, &sb,
+		// Scan 顺序必须与 SELECT 列顺序一致：name_score → NameScore，hierarchy_score → HierarchyScore。
+		if err := rows.Scan(&cd.ID, &cd.EntryID, &cd.PlaceID, &cd.Status, &cd.NameScore,
+			&cd.HierarchyScore, &cd.AdjacencyScore, &cd.TotalScore, &ev, &sb,
 			&cd.CreatedAt, &cd.ReviewedAt); err != nil {
 			return nil, err
 		}
