@@ -23,7 +23,7 @@ func (d *DisputeStore) InsertDispute(dp *model.Dispute) error {
 		`INSERT INTO disputes (id, candidate_id, entry_id, place_id, reviewer_a, verdict_a, reviewer_b, verdict_b, status, resolution, resolved_by, created_at, resolved_at)
 		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		dp.ID, dp.CandidateID, dp.EntryID, dp.PlaceID, dp.ReviewerA, dp.VerdictA,
-		dp.ReviewerB, dp.VerdictB, model.DisputeOpen, dp.Resolution, dp.ResolvedBy,
+		dp.ReviewerB, dp.VerdictB, dp.Status, dp.Resolution, dp.ResolvedBy,
 		dp.CreatedAt, dp.ResolvedAt,
 	)
 	return err

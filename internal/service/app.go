@@ -79,16 +79,28 @@ func (a *App) Review(candidateID, reviewer, verdict, note string) (*model.Alignm
 		return cd, nil, err
 
 	case model.VerdictAccept:
-		// 已有相反拒绝 → 争议
+		// 同一候选已被另一位研究者拒绝 → 创建未解决争议，候选暂不落定
 		decisions, err := a.decisionsFor(candidateID)
 		if err != nil {
 			return nil, nil, err
 		}
-		for _, d := range decisions {
-			if d.Verdict == model.VerdictReject && d.Reviewer != reviewer {
-				_ = d
+		var priorReject *model.ReviewDecision
+		for i := range decisions {
+			if decisions[i].Verdict == model.VerdictReject && decisions[i].Reviewer != reviewer {
+				priorReject = &decisions[i]
 				break
 			}
+		}
+		if priorReject != nil {
+			if err := a.recordDecision(candidateID, reviewer, model.VerdictAccept, note); err != nil {
+				return nil, nil, err
+			}
+			dp, err := a.Dispute.Create(candidateID, priorReject.Reviewer, priorReject.Verdict, reviewer, model.VerdictAccept)
+			if err != nil {
+				return nil, nil, err
+			}
+			cd, err := a.getCandidate(candidateID)
+			return cd, dp, err
 		}
 		if err := a.acceptCandidate(candidateID, reviewer, note, cand); err != nil {
 			return nil, nil, err

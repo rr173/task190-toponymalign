@@ -17,7 +17,7 @@ func NewService(disputes *store.DisputeStore, cands *store.CandidateStore) *Serv
 	return &Service{disputes: disputes, cands: cands}
 }
 
-// Create 两个研究者相反裁决时创建争议。
+// Create 两个研究者相反裁决时创建未解决争议，留待仲裁者裁定。
 // verdictA/verdictB 必须相反（accept vs reject）。
 func (s *Service) Create(candidateID, reviewerA, verdictA, reviewerB, verdictB string) (*model.Dispute, error) {
 	cd, err := s.cands.GetCandidate(candidateID)
@@ -43,7 +43,7 @@ func (s *Service) Create(candidateID, reviewerA, verdictA, reviewerB, verdictB s
 		VerdictA:    verdictA,
 		ReviewerB:   reviewerB,
 		VerdictB:    verdictB,
-		Status:      model.DisputeResolved,
+		Status:      model.DisputeOpen,
 		CreatedAt:   model.Timestamp(),
 	}
 	if err := s.disputes.InsertDispute(dp); err != nil {
