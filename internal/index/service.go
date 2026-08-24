@@ -115,6 +115,10 @@ func (s *Service) Publish(indexID string) (*model.MapIndex, error) {
 }
 
 // Revise 创建修订：已发布索引 → 新草案（绑定 base）。
+//
+// 修订版本必须完整继承 base 已发布快照中的全部条目，再用当前已接受
+// 候选叠加刷新（条目对齐变更则替换该条目，未变化条目保持继承）。
+// 任何一步失败都向上返回错误，避免因复制快照失败而丢失未变化的地图条目。
 func (s *Service) Revise(baseIndexID string, title string) (*model.MapIndex, error) {
 	base, err := s.indexes.GetIndex(baseIndexID)
 	if err != nil {
@@ -146,15 +150,21 @@ func (s *Service) Revise(baseIndexID string, title string) (*model.MapIndex, err
 	if err := s.indexes.InsertIndex(idx); err != nil {
 		return nil, err
 	}
-	// 修订快照继承 base 的条目，再叠加当前已接受候选
+	// 修订快照完整继承 base 的条目（未变化条目由此保留），再用当前已接受候选叠加刷新
 	if err := s.copyEntries(baseIndexID, idx.ID); err != nil {
-		return idx, nil
+		return nil, err
 	}
-	_, err = s.SnapshotFromAccepted(idx.ID)
-	return idx, err
+	if _, err := s.SnapshotFromAccepted(idx.ID); err != nil {
+		return nil, err
+	}
+	return s.indexes.GetIndex(idx.ID)
 }
 
-// copyEntries 把 base 索引的条目复制到新索引。
+// copyEntries 把 base 索引的全部条目复制到新索引。
+//
+// 复制时必须把 IndexID 改写为 toID，使继承的条目归入新索引版本；
+// 否则条目会因外键约束（index_id 引用 map_indexes.id）写入失败，
+// 导致修订版本丢失上一版的全部条目。新分配主键以避免与 base 冲突。
 func (s *Service) copyEntries(fromID, toID string) error {
 	entries, err := s.indexes.ListIndexEntries(fromID)
 	if err != nil {
@@ -163,7 +173,7 @@ func (s *Service) copyEntries(fromID, toID string) error {
 	for _, e := range entries {
 		ne := e
 		ne.ID = model.NewID("ie")
-		ne.IndexID = ""
+		ne.IndexID = toID
 		if err := s.indexes.InsertIndexEntry(&ne); err != nil {
 			return err
 		}

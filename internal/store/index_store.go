@@ -101,10 +101,17 @@ func (s *IndexStore) SetIndexStatus(id, status, publishedAt string) error {
 
 // InsertIndexEntry 插入索引快照条目。
 // 同一 (index_id, entry_id) 的新决定替换旧决定（修订语义：快照反映最新对齐）。
+// 修订流程先复制 base 的全部条目，再叠加当前已接受候选——对同一 entry
+// 既有继承记录又有新决定时，新决定覆盖旧记录，使修订版本反映最新对齐。
 func (s *IndexStore) InsertIndexEntry(e *model.IndexEntry) error {
 	_, err := s.db.Exec(
-		`INSERT OR IGNORE INTO index_entries (id, index_id, entry_id, entry_name, place_id, place_name, candidate_id, accepted_at)
-		 VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+		`INSERT INTO index_entries (id, index_id, entry_id, entry_name, place_id, place_name, candidate_id, accepted_at)
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+		 ON CONFLICT(index_id, entry_id) DO UPDATE SET
+			place_id=excluded.place_id,
+			place_name=excluded.place_name,
+			candidate_id=excluded.candidate_id,
+			accepted_at=excluded.accepted_at`,
 		e.ID, e.IndexID, e.EntryID, e.EntryName, e.PlaceID, e.PlaceName,
 		e.CandidateID, e.AcceptedAt,
 	)
