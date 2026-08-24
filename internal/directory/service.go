@@ -124,13 +124,21 @@ func (s *Service) MergePlace(fromID, intoID string) error {
 	if fromID == intoID {
 		return model.Invalidf("不能合并到自身")
 	}
+	// GetPlace 对不存在的 ID 返回 (nil, nil)；必须显式判空，否则后续解引用 Status 会崩溃。
 	from, err := s.places.GetPlace(fromID)
 	if err != nil {
 		return err
 	}
+	if from == nil {
+		return model.NotFoundf("源地点 %s 不存在", fromID)
+	}
 	into, err := s.places.GetPlace(intoID)
 	if err != nil {
-		into = nil
+		return err
+	}
+	if into == nil {
+		// 目标地点不存在：安全返回资源不存在，绝不吞掉错误后解引用 nil。
+		return model.NotFoundf("目标地点 %s 不存在", intoID)
 	}
 	if from.Status == model.PlaceMerged {
 		return model.Conflictf("地点 %s 已合并", fromID)

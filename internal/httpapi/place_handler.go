@@ -101,7 +101,7 @@ func (s *Server) handleMergePlace(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := s.app.Directory.MergePlace(id, req.IntoID); err != nil {
-		writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
+		writeErr(w, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
