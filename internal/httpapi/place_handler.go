@@ -26,7 +26,7 @@ func (s *Server) handleCreatePlace(w http.ResponseWriter, r *http.Request) {
 	}
 	pl, err := s.app.Directory.CreatePlace(req.Name, req.Latitude, req.Longitude, req.Level, req.UnitKind, req.Aliases)
 	if err != nil {
-		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+		writeErr(w, err)
 		return
 	}
 	writeJSON(w, http.StatusCreated, pl)

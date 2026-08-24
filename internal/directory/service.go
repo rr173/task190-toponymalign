@@ -39,7 +39,7 @@ func (s *Service) CreatePlace(name string, lat, lon float64, level int, unitKind
 		UpdatedAt: model.Timestamp(),
 	}
 	if err := s.places.InsertPlace(pl); err != nil {
-		return nil, model.Invalidf("地点写入失败: %v", err)
+		return nil, err
 	}
 	for _, a := range aliases {
 		a = strings.TrimSpace(a)

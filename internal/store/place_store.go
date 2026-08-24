@@ -17,7 +17,7 @@ func NewPlaceStore(db *sql.DB) *PlaceStore {
 	return &PlaceStore{db: db}
 }
 
-// InsertPlace 插入现代地点；名称冲突时返回 ErrDuplicate。
+// InsertPlace 插入现代地点；名称已存在时返回冲突错误。
 func (p *PlaceStore) InsertPlace(pl *model.ModernPlace) error {
 	_, err := p.db.Exec(
 		`INSERT INTO modern_places (id, name, latitude, longitude, level, unit_kind, status, merged_into_id, created_at, updated_at)
@@ -26,7 +26,7 @@ func (p *PlaceStore) InsertPlace(pl *model.ModernPlace) error {
 		pl.Status, pl.MergedIntoID, pl.CreatedAt, pl.UpdatedAt,
 	)
 	if isUniqueViolation(err) {
-		return err
+		return model.Conflictf("现代地点名称 %q 已存在", pl.Name)
 	}
 	return err
 }
@@ -180,7 +180,7 @@ func isUniqueViolation(err error) bool {
 	if err == nil {
 		return false
 	}
-	return errors.Is(err, err) && contains(err.Error(), "UNIQUE constraint failed")
+	return contains(err.Error(), "UNIQUE constraint failed")
 }
 
 func contains(s, sub string) bool {
