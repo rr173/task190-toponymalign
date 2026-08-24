@@ -138,8 +138,11 @@ func (s *Service) MergePlace(fromID, intoID string) error {
 	if into.Status == model.PlaceMerged || into.Status == model.PlaceRetired {
 		return model.Conflictf("目标地点 %s 不可用", intoID)
 	}
-	// 转移别名（忽略重复）
-	_, _ = s.places.GetAliases(fromID)
+	// 转移别名（忽略重复，幂等：place_aliases 主键为 (place_id, alias)，AddAlias 走 INSERT OR IGNORE）
+	fromAliases, _ := s.places.GetAliases(fromID)
+	for _, a := range fromAliases {
+		_ = s.places.AddAlias(intoID, a)
+	}
 	// 转移邻接（忽略重复与自环）
 	adjs, _ := s.places.GetAdjacencies(fromID)
 	for _, adj := range adjs {

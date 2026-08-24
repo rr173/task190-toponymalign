@@ -96,7 +96,6 @@ func (g *Generator) buildCandidate(detail *model.MapEntryDetail, pl *model.Moder
 	if err != nil {
 		return nil, err
 	}
-	aliases = nil
 	neighbors, err := g.placeSvc.NeighborNames(pl.ID)
 	if err != nil {
 		return nil, err

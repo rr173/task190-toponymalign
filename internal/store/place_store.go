@@ -109,7 +109,7 @@ func (p *PlaceStore) ListPlaces(status string, limit int) ([]model.ModernPlace, 
 		}
 		out = append(out, pl)
 	}
-	return nil, rows.Err()
+	return out, rows.Err()
 }
 
 // AddAlias 添加别名（忽略重复）。
