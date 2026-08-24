@@ -132,4 +132,8 @@ var migrations = []string{
 		FOREIGN KEY (index_id) REFERENCES map_indexes(id),
 		UNIQUE (index_id, entry_id)
 	)`,
+	// 同一条目最多一个已接受候选（部分唯一索引兜底）：即使多个研究者
+	// 并发接受不同候选，数据库层也保证最终仅有一条保持已接受。
+	`CREATE UNIQUE INDEX IF NOT EXISTS idx_candidates_one_accepted
+		ON align_candidates(entry_id) WHERE status='已接受'`,
 }

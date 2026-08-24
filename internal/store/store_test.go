@@ -2,6 +2,8 @@ package store
 
 import (
 	"path/filepath"
+	"strconv"
+	"sync"
 	"testing"
 
 	"task190-toponymalign/internal/model"
@@ -119,5 +121,85 @@ func TestUniqueAccepted(t *testing.T) {
 	got2, _ := cs.GetCandidate("c2")
 	if got2.Status != model.CandidateRejected {
 		t.Fatalf("c2 应为已拒绝，实际 %s", got2.Status)
+	}
+}
+
+// TestConcurrentAcceptOneWinner 验证多个研究者并发接受同一条目的不同候选时，
+// 最终恰有一个保持已接受，其余被一致地降为已拒绝。
+func TestConcurrentAcceptOneWinner(t *testing.T) {
+	dir := t.TempDir()
+	st, err := Open(dir, "t.db")
+	if err != nil {
+		t.Fatalf("打开失败: %v", err)
+	}
+	defer st.Close()
+	ts := model.Timestamp()
+	entries := NewMapEntryStore(st.DB())
+	if _, err := entries.InsertEntry(&model.MapEntry{
+		ID: "e1", Fingerprint: "fp-e1", RawName: "沧州故城",
+		MapSource: "县志", Status: model.MapEntryPendingMatch,
+		CreatedAt: ts, UpdatedAt: ts,
+	}); err != nil {
+		t.Fatalf("插入条目失败: %v", err)
+	}
+	places := NewPlaceStore(st.DB())
+	cs := NewCandidateStore(st.DB())
+	base := model.AlignmentCandidate{
+		EntryID: "e1", Status: model.CandidatePending,
+		Evidence: []string{}, ScoreBreakdown: map[string]float64{},
+		CreatedAt: ts,
+	}
+	const n = 8
+	ids := make([]string, n)
+	for i := 0; i < n; i++ {
+		pid := "p" + strconv.Itoa(i)
+		if err := places.InsertPlace(&model.ModernPlace{
+			ID: pid, Name: "地点" + strconv.Itoa(i), Status: model.PlaceActive,
+			CreatedAt: ts, UpdatedAt: ts,
+		}); err != nil {
+			t.Fatalf("插入地点 %s 失败: %v", pid, err)
+		}
+		c := base
+		c.ID = "c" + strconv.Itoa(i)
+		c.PlaceID = pid
+		ids[i] = c.ID
+		if err := cs.InsertCandidate(&c); err != nil {
+			t.Fatalf("插入候选 %s 失败: %v", c.ID, err)
+		}
+	}
+
+	// n 个研究者并发接受各自候选
+	errs := make([]error, n)
+	var wg sync.WaitGroup
+	wg.Add(n)
+	for i := 0; i < n; i++ {
+		i := i
+		go func() {
+			defer wg.Done()
+			errs[i] = cs.AcceptCandidateTx(ids[i], "e1", model.Timestamp())
+		}()
+	}
+	wg.Wait()
+
+	// 统计终态：恰一个已接受，其余全部已拒绝
+	accepted, err := cs.ListAcceptedByEntry("e1")
+	if err != nil {
+		t.Fatalf("读取已接受失败: %v", err)
+	}
+	if len(accepted) != 1 {
+		t.Fatalf("应有 1 个已接受，实际 %d", len(accepted))
+	}
+	winner := accepted[0].ID
+	for _, id := range ids {
+		got, _ := cs.GetCandidate(id)
+		if id == winner {
+			if got.Status != model.CandidateAccepted {
+				t.Fatalf("胜出候选 %s 应为已接受，实际 %s", id, got.Status)
+			}
+			continue
+		}
+		if got.Status != model.CandidateRejected {
+			t.Fatalf("落败候选 %s 应为已拒绝，实际 %s", id, got.Status)
+		}
 	}
 }

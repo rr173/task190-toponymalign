@@ -113,18 +113,51 @@ func (c *CandidateStore) UpdateCandidateStatus(id, status, reviewedAt string) er
 	return err
 }
 
-// AcceptCandidateTx 在事务内把候选标记为已接受，同时拒绝同条目其余候选。
-// 通过部分唯一索引保证同条目只有一个已接受。
+// AcceptCandidateTx 在事务内把候选标记为已接受。
+//
+// 同一条目最多只能有一个已接受候选：由部分唯一索引
+// idx_candidates_one_accepted（entry_id WHERE status='已接受'）在数据库层兜底。
+// 当多个研究者并发接受同一条目的不同候选时，写事务被 BEGIN IMMEDIATE
+// 串行化：先提交者成功置为已接受；后提交者命中部分唯一索引冲突，本次候选
+// 被一致地降为已拒绝（该拒绝单独提交，随后返回 ErrAlreadyAccepted）。最终
+// 恰有一个候选保持已接受，其余被一致拒绝。已接受的候选再次接受为幂等成功。
 func (c *CandidateStore) AcceptCandidateTx(id, entryID, reviewedAt string) error {
-	return c.inTx(func(tx *sql.Tx) error {
-		_, err := tx.Exec(
-			`UPDATE align_candidates SET status=?, reviewed_at=? WHERE id=? AND entry_id=?`,
-			model.CandidateAccepted, reviewedAt, id, entryID)
-		if err != nil {
-			return err
+	tx, err := c.db.Begin()
+	if err != nil {
+		return err
+	}
+	committed := false
+	defer func() {
+		if !committed {
+			_ = tx.Rollback()
 		}
-		return nil
-	})
+	}()
+	res, err := tx.Exec(
+		`UPDATE align_candidates SET status=?, reviewed_at=? WHERE id=? AND entry_id=?`,
+		model.CandidateAccepted, reviewedAt, id, entryID)
+	if err != nil {
+		if isUniqueViolation(err) {
+			// 同条目已有其他已接受候选：一致地拒绝当前候选并提交
+			_, _ = tx.Exec(
+				`UPDATE align_candidates SET status=?, reviewed_at=? WHERE id=?`,
+				model.CandidateRejected, reviewedAt, id)
+			if cerr := tx.Commit(); cerr != nil {
+				return cerr
+			}
+			committed = true
+			return model.ErrAlreadyAccepted
+		}
+		return err
+	}
+	n, _ := res.RowsAffected()
+	if n == 0 {
+		return model.NotFoundf("候选 %s 不存在", id)
+	}
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+	committed = true
+	return nil
 }
 
 // InsertDecision 写入复核决定。

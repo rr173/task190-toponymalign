@@ -121,8 +121,12 @@ func (a *App) candStore() *store.CandidateStore {
 }
 
 // acceptCandidate 接受候选：先证据核对，再拒绝同条目其余候选。
-// 若该条目已有已接受候选，则先将其降为已拒绝（替代语义：目录变更产生
-// 新证据，旧决定仍保留在历史索引快照中，仅当前对齐位让出），再接受新候选。
+//
+// 替代语义：若该条目已有已接受候选（旧决定），先将其降为已拒绝——旧决定仍
+// 保留在历史索引快照中，仅当前对齐位让出——再接受新候选。
+// 并发场景下，AcceptCandidateTx 在事务内由部分唯一索引兜底：同一时刻只
+// 允许一个候选保持已接受；其余候选被一致地降为已拒绝并返回 ErrAlreadyAccepted，
+// 最终仍恰有一个已接受。
 func (a *App) acceptCandidate(candidateID, reviewer, note string, cand *model.AlignmentCandidate) error {
 	if err := a.Evidence.VerifyAcceptable(cand); err != nil {
 		return err
@@ -133,9 +137,12 @@ func (a *App) acceptCandidate(candidateID, reviewer, note string, cand *model.Al
 	}
 	if len(accepted) > 0 && accepted[0].ID != candidateID {
 		// 替代旧决定：旧候选降为已拒绝（旧快照仍保留历史）
-		_ = a.candStore().UpdateCandidateStatus(accepted[0].ID, model.CandidateRejected, model.Timestamp())
+		if err := a.candStore().UpdateCandidateStatus(accepted[0].ID, model.CandidateRejected, model.Timestamp()); err != nil {
+			return err
+		}
 	}
 	if err := a.candStore().AcceptCandidateTx(candidateID, cand.EntryID, model.Timestamp()); err != nil {
+		// 并发落败：候选已被一致地降为已拒绝，向上透传冲突
 		return err
 	}
 	if err := a.recordDecision(candidateID, reviewer, model.VerdictAccept, note); err != nil {
