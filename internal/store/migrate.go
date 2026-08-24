@@ -85,6 +85,10 @@ var migrations = []string{
 	// 一个地图条目最多一个已接受候选（部分唯一索引）
 	`CREATE UNIQUE INDEX IF NOT EXISTS ux_cand_one_accepted
 		ON align_candidates(entry_id) WHERE status = '已接受'`,
+	// 候选生成是增量操作：一个（条目,地点）配对在表中最多存在一行，
+	// 无论其状态如何。被拒绝的配对不会因重新生成而留下第二条相同记录。
+	`CREATE UNIQUE INDEX IF NOT EXISTS ux_cand_entry_place
+		ON align_candidates(entry_id, place_id)`,
 	`CREATE TABLE IF NOT EXISTS review_decisions (
 		id TEXT PRIMARY KEY,
 		candidate_id TEXT NOT NULL,

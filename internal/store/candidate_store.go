@@ -64,6 +64,20 @@ func (c *CandidateStore) ListCandidatesByEntry(entryID string) ([]model.Alignmen
 	return c.scanRows(rows)
 }
 
+// ListAllByEntry 列出某条目的全部候选（含已拒绝），用于候选生成去重。
+// 增量语义要求按（条目,地点）配对去重，而已拒绝的配对同样不能被重新生成，
+// 因此候选生成需要看到全部历史配对，而不只是活跃候选。
+func (c *CandidateStore) ListAllByEntry(entryID string) ([]model.AlignmentCandidate, error) {
+	rows, err := c.db.Query(
+		`SELECT id, entry_id, place_id, status, name_score, hierarchy_score, adjacency_score, total_score, evidence, score_breakdown, created_at, reviewed_at
+		 FROM align_candidates WHERE entry_id=? ORDER BY total_score DESC`, entryID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	return c.scanRows(rows)
+}
+
 // ListCandidatesByPlace 列出某地点的候选。
 func (c *CandidateStore) ListCandidatesByPlace(placeID string) ([]model.AlignmentCandidate, error) {
 	rows, err := c.db.Query(

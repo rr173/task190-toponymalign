@@ -20,23 +20,27 @@ func NewGenerator(entries *store.MapEntryStore, places *store.PlaceStore, cands 
 
 // GenerateForEntry 为单条目生成候选。
 //
-// 增量语义：已存在候选的（条目,地点）配对跳过，仅为目录中尚未生成过
-// 候选的活动地点补充候选。这样目录新增/更新地点后重新调用即可补全，
-// 又不会重复生成已有候选。
+// 增量语义：已存在候选的（条目,地点）配对——无论该候选是被接受、待复核
+// 还是被拒绝——一律跳过，仅为目录中尚未生成过候选的活动地点补充候选。
+// 这样目录新增/更新地点后重新调用即可补全，又不会重复生成已有候选。
+// 特别地，被拒绝的配对不会因重新生成而在数据库中留下第二条相同记录：
+// 研究者已就某（条目,地点）做出拒绝裁决，重新生成不应复活该配对。
+//
+// 表层 ux_cand_entry_place 在 (entry_id, place_id) 上施加唯一约束，
+// 作为数据库级兜底：即便存在并发或竞态，也无法插入第二条相同配对。
 func (g *Generator) GenerateForEntry(entryID string) ([]model.AlignmentCandidate, error) {
 	detail, err := g.entryContext(entryID)
 	if err != nil {
 		return nil, err
 	}
-	existing, err := g.cands.ListCandidatesByEntry(entryID)
+	// 含已拒绝候选在内，用于按（条目,地点）配对去重
+	existing, err := g.cands.ListAllByEntry(entryID)
 	if err != nil {
 		return nil, err
 	}
 	covered := map[string]bool{}
 	for _, c := range existing {
-		if c.Status == model.CandidateAccepted {
-			covered[c.PlaceID] = true
-		}
+		covered[c.PlaceID] = true
 	}
 
 	places, err := g.places.ListPlaces(model.PlaceActive, 500)
